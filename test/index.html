@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<!-- ipad_test/index.html -->
+<!-- iPadだけで、mC-Print3 の印刷・ドロアを試すページ（直接送る方式と、専用アプリ PassPRNT 方式の両方） -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ドロア・印刷テスト</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Sans", sans-serif; background: #f4f5f7; color: #1d1d1f; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 24px; min-height: 100vh; }
+  @media (orientation: portrait) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: #666; margin: 0 0 20px; font-size: 15px; }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  input { width: 100%; font-size: 28px; padding: 12px 14px; border: 2px solid #ccd; border-radius: 10px; }
+  .hint { font-size: 14px; color: #666; margin-top: 8px; line-height: 1.6; }
+  .btns { display: grid; gap: 14px; }
+  button { font-size: 22px; font-weight: 700; padding: 22px 16px; border: 0; border-radius: 14px; color: #fff; cursor: pointer; }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .5; }
+  .b1 { background: #1f7a4d; } .b2 { background: #2f5fb3; } .b3 { background: #8a4fbf; } .b4 { background: #666; }
+  .result { margin-top: 20px; padding: 18px; border-radius: 12px; font-size: 19px; line-height: 1.6; min-height: 90px; background: #eef0f3; white-space: pre-wrap; }
+  .ok { background: #e3f6ea; color: #145c37; } .ng { background: #fde8e8; color: #9b1c1c; } .wait { background: #fff7dd; color: #7a5a00; }
+  .log { margin-top: 14px; font-size: 12px; color: #888; max-height: 140px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>ドロア・印刷テスト</h1>
+    <p class="sub">iPadだけで、レシートプリンターの印刷とドロアが動くか確かめます。</p>
+    <label for="ip">プリンターのIPアドレス</label>
+    <input id="ip" inputmode="decimal" placeholder="例：192.168.1.50" autocomplete="off">
+    <p class="hint">
+      IPアドレスが分からないときは、プリンターの電源を切り、FEEDボタン（紙送りボタン）を押したまま電源を入れると、設定が書かれた紙が出ます（IP Address の欄）。<br>
+      一度入れた番号は、このiPadに保存されます。
+    </p>
+    <div id="result" class="result">ボタンを押すと、ここに結果が出ます。</div>
+    <div id="log" class="log"></div>
+  </div>
+  <div class="card btns">
+    <h2 style="margin:0">A. 直接送る（画面が切り替わらない）</h2>
+    <button class="b1" onclick="openDrawer()">A① ドロアだけ開ける</button>
+    <button class="b2" onclick="printTest(false)">A② テスト印刷（日本語）</button>
+    <button class="b3" onclick="printTest(true)">A③ 印刷＋ドロア（会計と同じ動き）</button>
+    <button class="b4" onclick="checkStatus()">A④ プリンターの状態を確認</button>
+    <h2 style="margin:8px 0 0">B. 専用アプリ PassPRNT 経由</h2>
+    <button class="b2" onclick="passPrnt(false)">B① テスト印刷</button>
+    <button class="b3" onclick="passPrnt(true)">B② 印刷＋ドロア</button>
+  </div>
+</div>
+
+<script>
+  // ---- IPアドレスの保存 ----
+  const ipBox = document.getElementById('ip');
+  ipBox.value = localStorage.getItem('printerIp') || '192.168.1.15';
+  ipBox.addEventListener('change', () => localStorage.setItem('printerIp', ipBox.value.trim()));
+
+  function show(msg, cls) {
+    const r = document.getElementById('result');
+    r.textContent = msg;
+    r.className = 'result ' + (cls || '');
+  }
+  function log(msg) {
+    const l = document.getElementById('log');
+    l.textContent = new Date().toLocaleTimeString() + '  ' + msg + '\n' + l.textContent;
+  }
+  function setBusy(b) { document.querySelectorAll('button').forEach(x => x.disabled = b); }
+
+  // ---- 文字の置きかえ（スター精密の決まりに合わせる） ----
+  function escText(s) {
+    return s.replace(/[\\\x00-\x20\x26\x3c\x3e\x7f]/g, c =>
+      c === '\\' ? '\\\\' : '\\x' + ('0' + c.charCodeAt(0).toString(16)).slice(-2));
+  }
+  function escXml(s) {
+    return s.replace(/[<>&]/g, c => c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;');
+  }
+  function text(s, attrs) {
+    return '<text codepage="utf8" international="japan"' + (attrs || '') + '>' + escText(s) + '</text>';
+  }
+
+  // ---- プリンターの状態の読み取り ----
+  function byte(st, pos) { return parseInt(st.substr(pos, 2), 16) || 0; }
+  function describe(st) {
+    const p = [];
+    if (byte(st, 4) & 32) p.push('ふたが開いています');
+    if (byte(st, 4) & 8) p.push('プリンターが止まっています（オフライン）');
+    if (byte(st, 10) & 8) p.push('紙がありません');
+    else if (byte(st, 10) & 4) p.push('紙が残り少ないです');
+    if (byte(st, 6) & 8) p.push('紙を切る部分の異常です');
+    return p;
+  }
+  function drawerSensor(st) { return (byte(st, 4) & 4) ? '閉' : '開'; }
+
+  // ---- 送信 ----
+  function send(inner, label) {
+    const ip = ipBox.value.trim();
+    if (!ip) { show('先に、プリンターのIPアドレスを入れてください。', 'ng'); return; }
+    localStorage.setItem('printerIp', ip);
+    const url = location.protocol + '//' + ip + '/StarWebPRNT/SendMessage';
+    const body = '<StarWebPrint xmlns="http://www.star-m.jp" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><Request>'
+      + escXml('<root>' + inner + '</root>') + '</Request></StarWebPrint>';
+    show(label + '：送信中…', 'wait');
+    setBusy(true);
+    log('送信先 ' + url);
+    const xhr = new XMLHttpRequest();
+    try { xhr.open('POST', url, true); } catch (e) { setBusy(false); show('送れませんでした：' + e.message, 'ng'); return; }
+    xhr.timeout = 10000;
+    xhr.setRequestHeader('Content-Type', 'text/xml; charset=UTF-8');
+    xhr.onload = () => {
+      setBusy(false);
+      log('返事 ' + xhr.status + ' ' + xhr.responseText.slice(0, 300));
+      const m = xhr.responseText.replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      const pick = k => { const a = m.indexOf('<' + k + '>'), b = m.indexOf('</' + k + '>'); return a < 0 ? '' : m.slice(a + k.length + 2, b); };
+      const success = pick('success'), code = pick('code'), status = pick('status');
+      const probs = status ? describe(status) : [];
+      if (xhr.status === 200 && success === 'true') {
+        show('成功しました。\n' + label + 'の命令がプリンターに届きました。'
+          + (probs.length ? '\n注意：' + probs.join('、') : ''), 'ok');
+      } else {
+        show('プリンターには届きましたが、うまく動きませんでした。\n'
+          + (probs.length ? '原因：' + probs.join('、') : '番号：' + (code || xhr.status)), 'ng');
+      }
+    };
+    xhr.onerror = () => {
+      setBusy(false);
+      log('接続エラー');
+      show('プリンターにつながりませんでした。\n・IPアドレスが合っているか\n・iPadとプリンターが同じネットワークか\n・プリンターの電源が入っているか\n・（このページが https のとき）プリンターとiPadの証明書の設定が済んでいるか\nを確認してください。', 'ng');
+    };
+    xhr.ontimeout = () => { setBusy(false); show('時間切れです（10秒たっても返事がありません）。\nIPアドレスと電源を確認してください。', 'ng'); };
+    xhr.send(body);
+  }
+
+  // ---- 4つのボタン ----
+  const DRAWER = '<peripheral channel="1" on="200" off="200"/>';
+
+  function openDrawer() { send(DRAWER, 'ドロアを開ける'); }
+
+  function printTest(withDrawer) {
+    const now = new Date().toLocaleString('ja-JP');
+    const inner = '<initialization/>'
+      + '<alignment position="center"/>'
+      + text('テスト印刷\n', ' emphasis="true" width="2" height="2"')
+      + text('六ツ川台ゴルフガーデン\n')
+      + '<alignment position="left"/>'
+      + text('--------------------------------\n')
+      + text('入場料            ¥100\n')
+      + text('日時 ' + now + '\n')
+      + text('--------------------------------\n')
+      + text('この紙が出れば、印刷は成功です。\n')
+      + '<cutpaper feed="true" type="partial"/>'
+      + (withDrawer ? DRAWER : '');
+    send(inner, withDrawer ? '印刷＋ドロア' : 'テスト印刷');
+  }
+
+  // ---- PassPRNT（専用アプリ）経由 ----
+  function passPrnt(withDrawer) {
+    const now = new Date().toLocaleString('ja-JP');
+    const html = '<html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;font-size:28px">'
+      + '<div style="text-align:center;font-size:44px;font-weight:bold">テスト印刷</div>'
+      + '<div style="text-align:center">六ツ川台ゴルフガーデン</div><hr>'
+      + '<div>入場料 ¥100</div><div>日時 ' + now + '</div><hr>'
+      + '<div>PassPRNT経由で印刷できました。</div></body></html>';
+    const back = location.href.split('#')[0];
+    const uri = 'starpassprnt://v1/print/nopreview?back=' + encodeURIComponent(back)
+      + '&html=' + encodeURIComponent(html) + '&size=3'
+      + '&drawer=' + (withDrawer ? 'after' : 'off');
+    log('PassPRNTへ ' + uri.slice(0, 120));
+    show('PassPRNTアプリに切り替わります。\n入っていない場合は、App Storeで「Star PassPRNT」を入れてください。', 'wait');
+    location.href = uri;
+  }
+
+  // ---- PassPRNTから戻ってきたときの結果表示 ----
+  (function () {
+    if (location.search.length > 1) {
+      const t = decodeURIComponent(location.search.slice(1)).replace(/&/g, '\n');
+      show('PassPRNTから戻りました。返事：\n' + t, /code=0(&|$)|success|true/i.test(location.search) ? 'ok' : 'wait');
+    }
+  })();
+
+  function checkStatus() {
+    // 何も印刷しない命令を送り、プリンターの状態だけ返してもらう
+    send('', '状態の確認');
+  }
+</script>
+</body>
+</html>
