@@ -555,6 +555,8 @@ function vSettings() {
     + '<p class="lbl">1か月分（日別一覧）</p><div class="row"><select class="text" id="x-month">' + months.map(m => '<option>' + m + '</option>').join('') + '</select><button class="btn primary" data-act="x-month">この月を保存</button></div>'
     + '<h2>バックアップ</h2><p class="muted small">記録はこのiPadの中だけにあります。月に1回ほど、全部の記録をファイルに保存しておくと安心です。</p>'
     + '<div class="row"><button class="btn ghost" data-act="backup">全部の記録を保存</button><label class="btn ghost">記録を戻す<input type="file" id="restore" accept=".json,application/json" hidden></label></div>'
+    + '<h2>試し打ちの記録を消す</h2><p class="muted small">本番の前に、練習で打った会計・入出金・開店の記録を全部消します（設定と商品は残ります）。</p>'
+    + '<button class="btn danger" data-act="wipe">記録を全部消す</button>'
     + '<p class="muted small">アプリの版：' + VERSION + '</p></section>'
     + '<section class="card side wide2"><h2>お店・プリンター</h2>'
     + '<p class="lbl">プリンターのIPアドレス</p><div class="row"><input class="text grow" id="s-ip" inputmode="decimal" value="' + esc(CFG.printerIp) + '"><button class="btn ghost" data-act="test-print">テスト印刷</button></div>'
@@ -733,6 +735,14 @@ const ACT = {
   'x-day': () => { const v = $('#x-day').value; if (v) exportDay(v); },
   'x-month': () => exportMonth($('#x-month').value),
   backup: () => backup(),
+  wipe: async () => {
+    if (await ask('記録を全部消しますか？', '会計・入出金・開店／閉店の記録が、すべて消えます。\n元に戻せません。', [{ label: '消す', cls: 'danger' }, { label: 'やめる', cls: 'ghost' }]) !== 0) return;
+    if (await ask('本当に消しますか？', '本番の記録が入っている場合は、先に「全部の記録を保存」をしてください。', [{ label: '全部消す', cls: 'danger' }, { label: 'やめる', cls: 'ghost' }]) !== 0) return;
+    for (const st of ['days', 'sales', 'cash']) await DB.clear(st);
+    R.cart = []; R.done = null; HS.day = null; HS.sel = null;
+    toast('記録を全部消しました', 'ok');
+    await boot();
+  },
 };
 function bind() {
   document.querySelectorAll('[data-den]').forEach(inp => inp.oninput = () => {
