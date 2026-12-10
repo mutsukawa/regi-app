@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.2.2';
+const VERSION = '1.2.3';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -225,9 +225,9 @@ function ryoshuDocTall(s, name, note, again) {
   d.text(SHOP.name).text('登録番号 ' + CFG.invoiceNo).center(SHOP.company, { small: true }).cut();
   return d;
 }
-// 領収書を横長に描く（紙の幅576ドット×送り方向1000ドットの画像にして、90度回して印刷する）
+// 領収書を横長に描く（紙の幅384ドット（58mm紙）×送り方向800ドットの画像にして、90度回して印刷する）
 function drawRyoshu(s, name, note, again) {
-  const LW = 1000, LH = 576; // 横長の領収書の大きさ
+  const LW = 800, LH = 384; // 横長の領収書の大きさ（LH は印刷できる幅。80mm紙なら 576）
   const cv = document.createElement('canvas'); cv.width = LH; cv.height = LW; // 印刷する画像（縦長）
   const c = cv.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, LH, LW);
@@ -242,25 +242,26 @@ function drawRyoshu(s, name, note, again) {
     c.textAlign = o.align || 'left'; c.fillText(t, x, y);
   };
   const hline = (y, x1, x2, w) => { c.lineWidth = w || 2; c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke(); };
-  c.lineWidth = 4; c.strokeRect(6, 6, LW - 12, LH - 12);
-  const L = 40, R = LW - 40;
-  put('領 収 書', LW / 2, 88, 64, { bold: true, align: 'center' });
-  if (again) put('【再発行】', R, 60, 26, { bold: true, align: 'right' });
-  put('No.' + pad4(s.no), L, 140, 28);
+  c.lineWidth = 3; c.strokeRect(5, 5, LW - 10, LH - 10);
+  const L = 28, R = LW - 28;
+  put('領 収 書', LW / 2, 62, 48, { bold: true, align: 'center' });
+  if (again) put('【再発行】', R, 40, 20, { bold: true, align: 'right' });
+  put('No.' + pad4(s.no), L, 96, 22);
   const t = new Date();
-  put(t.getFullYear() + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日', R, 140, 28, { align: 'right' });
-  put((name || '') + ' 様', L + 10, 210, 46, { max: R - L - 20 });
-  hline(224, L, R, 2);
-  put('金額', L + 10, 326, 28);
-  put(yen(s.total) + ' -', LW / 2, 330, 70, { bold: true, align: 'center' });
-  hline(254, L, R, 2); hline(356, L, R, 2);
-  put('但し ' + (note || '') + 'として', L + 10, 402, 30, { max: R - L - 20 });
-  put('上記正に領収いたしました', L + 10, 438, 30);
-  put(SHOP.name, L + 10, 490, 32, { bold: true });
-  put('登録番号 ' + CFG.invoiceNo, L + 10, 522, 24);
-  put(SHOP.company, L + 10, 550, 20);
-  put('10%対象　' + yen(s.total), R - 10, 490, 28, { align: 'right' });
-  put('（うち消費税等）　' + yen(s.tax), R - 10, 526, 28, { align: 'right' });
+  put(t.getFullYear() + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日', R, 96, 22, { align: 'right' });
+  put((name || '') + ' 様', L + 6, 140, 34, { max: R - L - 12 });
+  hline(150, L, R, 2);
+  hline(166, L, R, 2);
+  put('金額', L + 6, 212, 22);
+  put(yen(s.total) + ' -', LW / 2, 218, 52, { bold: true, align: 'center' });
+  hline(236, L, R, 2);
+  put('但し ' + (note || '') + 'として', L + 6, 264, 24, { max: R - L - 12 });
+  put('上記正に領収いたしました', L + 6, 292, 24);
+  put(SHOP.name, L + 6, 324, 26, { bold: true });
+  put('登録番号 ' + CFG.invoiceNo, L + 6, 346, 19);
+  put(SHOP.company, L + 6, 367, 16);
+  put('10%対象　' + yen(s.total), R - 6, 324, 22, { align: 'right' });
+  put('（うち消費税等）　' + yen(s.tax), R - 6, 352, 22, { align: 'right' });
   return cv;
 }
 function ryoshuDoc(s, name, note, again) {

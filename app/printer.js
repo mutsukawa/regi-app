@@ -53,7 +53,7 @@ const Printer = (() => {
     feed(n) { this.x += '<feed line="' + (n || 1) + '"/>'; return this; }
     cut() { this.x += '<cutpaper feed="true" type="partial"/>'; return this; }
     drawer() { this.x += '<peripheral channel="1" on="200" off="200"/>'; return this; }
-    // 画像（canvas）を白黒にして印刷する。幅は8の倍数（紙の幅いっぱいは576）
+    // 画像（canvas）を白黒にして印刷する。幅は8の倍数（58mm紙の幅いっぱいは384、80mm紙なら576）
     image(cv) {
       const W = cv.width, H = cv.height, bpr = Math.ceil(W / 8);
       const px = cv.getContext('2d').getImageData(0, 0, W, H).data;
