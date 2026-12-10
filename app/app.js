@@ -36,7 +36,7 @@ let DAY = null;          // 営業中の日の記録
 let lastPrices = {};     // 商品ごとの「前回の金額」
 const R = {               // レジ画面の状態
   cart: [], pay: 'cash', tendered: null, done: null,
-  receipt: false,         // レシートを出すか（会計のたびにOFFに戻る）
+  receipt: false,         // レシートを出すか（アプリを開いたときはOFF。切り替えるまでそのまま）
 };
 const CM = { mode: 'in', item: IN_ITEMS[0], amount: 0, memo: '' };   // 現金管理の入力
 const OP = { tab: 'count', counts: {}, total: 0 };                    // 開店準備の入力
@@ -328,7 +328,7 @@ async function checkout(withReceipt) {
   }
   DB.kvSet('lastPrices', lastPrices);
   R.done = { total, tendered: sale.tendered, change: sale.change, pay: sale.pay, receipt: withReceipt };
-  R.cart = []; R.tendered = null; R.pay = 'cash'; R.receipt = false;
+  R.cart = []; R.tendered = null; R.pay = 'cash';
   render();
 }
 
