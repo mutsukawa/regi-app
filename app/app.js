@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -279,15 +279,15 @@ function vRegister() {
       + '<div class="qty"><button data-act="qty" data-i="' + i + '" data-d="-1" aria-label="減らす">−</button><span>' + l.qty + '</span><button data-act="qty" data-i="' + i + '" data-d="1" aria-label="増やす">＋</button></div>'
       + '<div class="la">' + yen(l.price * l.qty) + '</div></div>').join('') : '<p class="muted center">商品をタップしてください</p>';
     const ch = R.tendered == null ? null : R.tendered - total;
-    const can = R.cart.length && (R.pay === 'card' || (R.tendered != null && ch >= 0));
+    const can = R.cart.length && (R.pay === 'card' || R.tendered == null || ch >= 0);
     right = '<div class="cart-h"><b>会計</b>' + (R.cart.length ? '<button class="btn ghost sm" data-act="clear">入力をやり直す</button>' : '') + '</div>'
       + '<div class="lines">' + lines + '</div>'
       + '<div class="tot"><span>合計（税込）</span><b>' + yen(total) + '</b></div><div class="muted small r">10%対象 ' + yen(total) + '（うち消費税 ' + yen(taxOf(total)) + '）</div>'
       + '<div class="seg"><button class="' + (R.pay === 'cash' ? 'on' : '') + '" data-act="pay" data-v="cash">現金</button><button class="' + (R.pay === 'card' ? 'on' : '') + '" data-act="pay" data-v="card">キャッシュレス</button></div>'
       + (R.pay === 'cash'
-        ? '<div class="tender"><button class="amount-box sm" data-act="tender-kp"><small>預り金</small>' + (R.tendered == null ? '—' : yen(R.tendered)) + '</button>'
+        ? '<div class="tender"><button class="amount-box sm" data-act="tender-kp"><small>預り金</small>' + (R.tendered == null ? 'ちょうど' : yen(R.tendered)) + '</button>'
           + '<div class="row wrap"><button class="btn ghost" data-act="tender" data-v="exact">ちょうど</button><button class="btn ghost" data-act="tender" data-v="1000">¥1,000</button><button class="btn ghost" data-act="tender" data-v="5000">¥5,000</button><button class="btn ghost" data-act="tender" data-v="10000">¥10,000</button></div>'
-          + '<div class="tot change-l"><span>お釣り</span><b class="' + (ch != null && ch < 0 ? 'neg' : '') + '">' + (ch == null ? '—' : ch < 0 ? '不足 ' + yen(-ch) : yen(ch)) + '</b></div></div>'
+          + '<div class="tot change-l"><span>お釣り</span><b class="' + (ch != null && ch < 0 ? 'neg' : '') + '">' + (ch == null ? yen(0) : ch < 0 ? '不足 ' + yen(-ch) : yen(ch)) + '</b></div></div>'
         : '<p class="muted">stera端末に金額（' + yen(total) + '）を打って決済してから、「会計する」を押してください。</p>')
       + '<button class="btn primary huge" data-act="checkout"' + (can ? '' : ' disabled') + '>会計する<small>' + (R.pay === 'cash' ? 'ドロアが開き、レシートが出ます' : 'レシートが出ます') + '</small></button>';
   }
@@ -307,10 +307,11 @@ async function checkout() {
   const total = cartTotal();
   if (!R.cart.length) return;
   const cash = R.pay === 'cash';
-  if (cash && (R.tendered == null || R.tendered < total)) return;
+  const tendered = cash ? (R.tendered == null ? total : R.tendered) : null;
+  if (cash && tendered < total) return;
   const no = (DAY.seq || 0) + 1;
   const sale = { day: DAY.day, no, ts: Date.now(), items: R.cart.map(l => ({ ...l })), total, tax: taxOf(total), pay: R.pay,
-    tendered: cash ? R.tendered : null, change: cash ? R.tendered - total : null, voided: false };
+    tendered, change: cash ? tendered - total : null, voided: false };
   const ok = await printOrAsk(receiptDoc(sale, { drawer: cash }), 'レシートを印刷しています', { note: '会計はまだ記録していません。' });
   if (ok !== true) return;
   DAY.seq = no;
