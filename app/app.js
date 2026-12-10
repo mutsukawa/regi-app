@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -21,7 +21,7 @@ const DEFAULT_PRODUCTS = [
   { id: 'free1', name: '', price: null },
   { id: 'free2', name: '', price: null },
 ];
-const DEFAULT_CFG = { printerIp: '192.168.1.15', invoiceNo: 'T9020001013866', products: DEFAULT_PRODUCTS };
+const DEFAULT_CFG = { printerIp: '192.168.1.15', invoiceNo: 'T9020001013866', products: DEFAULT_PRODUCTS, receipt: true };
 const DENOMS = [5000, 1000, 500, 100, 50, 10, 5, 1];
 const USUAL = { 5000: 10, 1000: 40, 500: 30, 100: 100 };
 const QUICK_OPENING = [100000, 115000, 120000, 130000];
@@ -289,8 +289,9 @@ function vRegister() {
           + '<div class="row wrap"><button class="btn ghost" data-act="tender" data-v="exact">ちょうど</button><button class="btn ghost" data-act="tender" data-v="1000">¥1,000</button><button class="btn ghost" data-act="tender" data-v="5000">¥5,000</button><button class="btn ghost" data-act="tender" data-v="10000">¥10,000</button></div>'
           + '<div class="tot change-l"><span>お釣り</span><b class="' + (ch != null && ch < 0 ? 'neg' : '') + '">' + (ch == null ? yen(0) : ch < 0 ? '不足 ' + yen(-ch) : yen(ch)) + '</b></div></div>'
         : '<p class="muted">stera端末に金額（' + yen(total) + '）を打って決済してから、「会計する」を押してください。</p>')
-      + '<div class="row pay-btns"><button class="btn primary huge" data-act="checkout" data-v="1"' + (can ? '' : ' disabled') + '>レシートを出す<small>ドロアが開き、レシートが出ます</small></button>'
-      + '<button class="btn huge no-receipt" data-act="checkout" data-v="0"' + (can ? '' : ' disabled') + '>レシートを出さない<small>ドロアだけ開きます</small></button></div>';
+      + '<button class="rcpt-sw' + (CFG.receipt ? ' on' : '') + '" data-act="receipt-sw" role="switch" aria-checked="' + (CFG.receipt ? 'true' : 'false') + '">'
+      + '<span class="rcpt-l">レシート</span><span class="rcpt-t"><span class="rcpt-k"></span></span><b>' + (CFG.receipt ? 'ON（出す）' : 'OFF（出さない）') + '</b></button>'
+      + '<button class="btn primary huge" data-act="checkout"' + (can ? '' : ' disabled') + '>会計する<small>' + (CFG.receipt ? 'ドロアが開き、レシートが出ます' : 'ドロアだけ開きます（レシートなし）') + '</small></button>';
   }
   return '<header class="top"><div class="brand">' + SHOP.name + ' <b>レジ</b></div>'
     + '<div class="day">' + dateJa(DAY.day) + (DAY.day !== ymd() ? ' <span class="warn">前日の閉店集計がまだです</span>' : '') + '</div>'
@@ -695,7 +696,8 @@ const ACT = {
   pay: el => { R.pay = el.dataset.v; render(); },
   tender: el => { R.tendered = el.dataset.v === 'exact' ? cartTotal() : +el.dataset.v; render(); },
   'tender-kp': () => keypad({ title: '預り金', value: R.tendered || '', quick: [1000, 2000, 5000, 10000], onOk: v => { R.tendered = v; render(); } }),
-  checkout: (el) => checkout(el.dataset.v !== '0'),
+  checkout: () => checkout(CFG.receipt !== false),
+  'receipt-sw': async () => { CFG.receipt = !CFG.receipt; await DB.kvSet('cfg', CFG); render(); },
   exchange: () => exchange(),
   // 現金管理
   'cm-mode': el => { CM.memo = ($('#cm-memo') || {}).value || ''; CM.mode = el.dataset.v; render(); },
