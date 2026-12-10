@@ -139,3 +139,15 @@ table{border-collapse:collapse;width:100%}
 .rcpt-sw.on{border-color:var(--g);background:var(--g2);color:var(--g)}
 .rcpt-sw.on .rcpt-t{background:var(--g)}
 .rcpt-sw.on .rcpt-k{left:29px}
+/* デモ・練習モード（本番とまちがえないように色を変える） */
+.modebar{display:flex;align-items:center;gap:12px;padding:8px 16px;color:#fff;font-size:14px;flex:none;background:#6b3fa0}
+.modebar b{font-size:17px;white-space:nowrap}.modebar span{flex:1}.modebar em{font-style:normal;font-weight:800;background:#fff3;padding:2px 8px;border-radius:6px}
+.modebar .btn{min-height:40px;background:#fff;color:#1c2321}.modebar .btn.ghost{background:transparent;color:#fff;border-color:#fff8}
+.mode-practice .modebar{background:#c0571b}
+.mode-demo .top{background:#f4edfb}.mode-practice .top{background:#fdf0e6}
+.mode-demo #app{border:5px solid #6b3fa0}.mode-practice #app{border:5px solid #c0571b}
+.modecard{margin-top:16px;padding:12px;border:1.5px dashed var(--line);border-radius:12px;width:100%}
+.modecard p{margin:4px 0}
+.pv-paper{background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12);margin:12px auto;padding:14px 12px;width:max-content;max-width:100%;font:13px/1.35 Menlo,"Hiragino Kaku Gothic ProN",monospace;white-space:pre;overflow:auto;max-height:60dvh}
+.pv-cut{border-top:1.5px dashed #999;color:#999;font-size:11px;text-align:center;margin:8px 0}
+.pv-img{display:block;max-width:100%}

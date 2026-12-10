@@ -83,8 +83,16 @@ const Printer = (() => {
   }
   function nearEnd(st) { return !!st && !(byte(st, 10) & 8) && !!(byte(st, 10) & 4); }
 
+  // デモ・練習のとき、プリンターに送るかわりに使う関数（本物のプリンター・ドロアには何も送らない）
+  let hook = null;
+  function setHook(f) { hook = f; }
+
   // 送信。結果は { ok, message, nearEnd }
   function send(ip, inner) {
+    if (hook) return Promise.resolve(hook(ip, inner));
+    return sendReal(ip, inner);
+  }
+  function sendReal(ip, inner) {
     return new Promise(resolve => {
       if (!ip) { resolve({ ok: false, message: 'プリンターのIPアドレスが設定されていません（設定画面）' }); return; }
       const url = 'https://' + ip + '/StarWebPRNT/SendMessage';
@@ -108,5 +116,5 @@ const Printer = (() => {
     });
   }
 
-  return { Doc, send, w, cut, lr, COLS };
+  return { Doc, send, sendReal, setHook, w, cut, lr, COLS };
 })();

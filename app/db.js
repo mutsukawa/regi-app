@@ -4,9 +4,10 @@
 
 const DB = (() => {
   let db;
-  function open() {
+  // name：本番は 'regi'。デモ・練習は別の名前（'regi-demo' など）の、まったく別の保存場所を使う
+  function open(name) {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('regi', 1);
+      const r = indexedDB.open(name || 'regi', 1);
       r.onupgradeneeded = () => {
         const d = r.result;
         const s = d.createObjectStore('sales', { keyPath: 'id', autoIncrement: true });
@@ -29,6 +30,7 @@ const DB = (() => {
       t.onabort = () => rej(t.error || new Error('保存できませんでした'));
     });
   }
+  function close() { if (db) { db.close(); db = null; } }
   const put = (store, v) => req(store, 'readwrite', s => s.put(v));
   const add = (store, v) => req(store, 'readwrite', s => s.add(v));
   const get = (store, k) => req(store, 'readonly', s => s.get(k));
@@ -38,5 +40,5 @@ const DB = (() => {
   async function kvGet(k, def) { const r = await get('kv', k); return r ? r.v : def; }
   const kvSet = (k, v) => put('kv', { k, v });
 
-  return { open, put, add, get, all, byDay, clear, kvGet, kvSet };
+  return { open, close, put, add, get, all, byDay, clear, kvGet, kvSet };
 })();
