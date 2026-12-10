@@ -41,6 +41,7 @@ const Printer = (() => {
       opt = opt || {};
       let a = ' codepage="utf8" international="japan"';
       if (opt.bold) a += ' emphasis="true"';
+      if (opt.small) a += ' font="font_b"';
       a += ' width="' + (opt.big ? 2 : 1) + '" height="' + (opt.big ? 2 : 1) + '"';
       this.x += '<text' + a + '>' + escText(s + '\n') + '</text>';
       return this;
@@ -52,6 +53,21 @@ const Printer = (() => {
     feed(n) { this.x += '<feed line="' + (n || 1) + '"/>'; return this; }
     cut() { this.x += '<cutpaper feed="true" type="partial"/>'; return this; }
     drawer() { this.x += '<peripheral channel="1" on="200" off="200"/>'; return this; }
+    // 画像（canvas）を白黒にして印刷する。幅は8の倍数（紙の幅いっぱいは576）
+    image(cv) {
+      const W = cv.width, H = cv.height, bpr = Math.ceil(W / 8);
+      const px = cv.getContext('2d').getImageData(0, 0, W, H).data;
+      const out = new Uint8Array(bpr * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const lum = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+        if (px[i + 3] > 128 && lum < 160) out[y * bpr + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+      let bin = '';
+      for (let i = 0; i < out.length; i += 8192) bin += String.fromCharCode.apply(null, out.subarray(i, i + 8192));
+      this.x += '<bitimage width="' + W + '" height="' + H + '">' + btoa(bin) + '</bitimage>';
+      return this;
+    }
     toString() { return this.x; }
   }
 
