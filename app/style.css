@@ -130,3 +130,10 @@ table{border-collapse:collapse;width:100%}
 .toast.hidden{display:none}
 @media (max-width:900px){.two,.two-col,.kp{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.reg{grid-template-columns:1fr}}
 .nowrap3 td:nth-child(-n+3){white-space:nowrap}
+/* レシートを出す／出さない 2つの会計ボタン */
+.pay-btns{align-items:stretch;gap:10px;margin:12px 0 0}
+.pay-btns .btn.huge{margin-top:0;width:auto;flex:1}
+.pay-btns .btn.huge:first-child{flex:1.4}
+.btn.no-receipt{background:#fff;color:var(--g);border:2px solid var(--g)}
+.btn.no-receipt:disabled{opacity:.4}
+.btn.no-receipt small,.btn.primary small{font-size:12px;font-weight:600}

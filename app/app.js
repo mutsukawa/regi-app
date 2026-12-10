@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -270,7 +270,7 @@ function vRegister() {
   const total = cartTotal();
   let right;
   if (!R.cart.length && R.done) {
-    right = '<div class="done"><p>会計しました</p>' + (R.done.pay === 'cash'
+    right = '<div class="done"><p>会計しました' + (R.done.receipt === false ? '（レシートなし）' : '') + '</p>' + (R.done.pay === 'cash'
       ? '<div class="dl">合計 <b>' + yen(R.done.total) + '</b></div><div class="dl">預り <b>' + yen(R.done.tendered) + '</b></div><div class="change">お釣り<b>' + yen(R.done.change) + '</b></div>'
       : '<div class="change">キャッシュレス<b>' + yen(R.done.total) + '</b></div>')
       + '<p class="muted">次の商品をタップすると、新しい会計になります</p></div>';
@@ -289,7 +289,8 @@ function vRegister() {
           + '<div class="row wrap"><button class="btn ghost" data-act="tender" data-v="exact">ちょうど</button><button class="btn ghost" data-act="tender" data-v="1000">¥1,000</button><button class="btn ghost" data-act="tender" data-v="5000">¥5,000</button><button class="btn ghost" data-act="tender" data-v="10000">¥10,000</button></div>'
           + '<div class="tot change-l"><span>お釣り</span><b class="' + (ch != null && ch < 0 ? 'neg' : '') + '">' + (ch == null ? yen(0) : ch < 0 ? '不足 ' + yen(-ch) : yen(ch)) + '</b></div></div>'
         : '<p class="muted">stera端末に金額（' + yen(total) + '）を打って決済してから、「会計する」を押してください。</p>')
-      + '<button class="btn primary huge" data-act="checkout"' + (can ? '' : ' disabled') + '>会計する<small>' + (R.pay === 'cash' ? 'ドロアが開き、レシートが出ます' : 'レシートが出ます') + '</small></button>';
+      + '<div class="row pay-btns"><button class="btn primary huge" data-act="checkout" data-v="1"' + (can ? '' : ' disabled') + '>レシートを出す<small>ドロアが開き、レシートが出ます</small></button>'
+      + '<button class="btn huge no-receipt" data-act="checkout" data-v="0"' + (can ? '' : ' disabled') + '>レシートを出さない<small>ドロアだけ開きます</small></button></div>';
   }
   return '<header class="top"><div class="brand">' + SHOP.name + ' <b>レジ</b></div>'
     + '<div class="day">' + dateJa(DAY.day) + (DAY.day !== ymd() ? ' <span class="warn">前日の閉店集計がまだです</span>' : '') + '</div>'
@@ -303,7 +304,7 @@ function addCart(p, price) {
   R.tendered = null;
   render();
 }
-async function checkout() {
+async function checkout(withReceipt) {
   const total = cartTotal();
   if (!R.cart.length) return;
   const cash = R.pay === 'cash';
@@ -311,8 +312,10 @@ async function checkout() {
   if (cash && tendered < total) return;
   const no = (DAY.seq || 0) + 1;
   const sale = { day: DAY.day, no, ts: Date.now(), items: R.cart.map(l => ({ ...l })), total, tax: taxOf(total), pay: R.pay,
-    tendered, change: cash ? tendered - total : null, voided: false };
-  const ok = await printOrAsk(receiptDoc(sale, { drawer: cash }), 'レシートを印刷しています', { note: '会計はまだ記録していません。' });
+    tendered, change: cash ? tendered - total : null, voided: false, receipt: withReceipt };
+  // ドロアは会計のたびに開く（レシートを出さないときも開く）
+  const doc = withReceipt ? receiptDoc(sale, { drawer: true }) : drawerDoc();
+  const ok = await printOrAsk(doc, withReceipt ? 'レシートを印刷しています' : 'ドロアを開けています', { note: '会計はまだ記録していません。' });
   if (ok !== true) return;
   DAY.seq = no;
   await DB.put('days', DAY);
@@ -322,7 +325,7 @@ async function checkout() {
     if (p && p.price == null) { const a = (lastPrices[p.id] || []).filter(x => x !== l.price); a.unshift(l.price); lastPrices[p.id] = a.slice(0, 3); }
   }
   DB.kvSet('lastPrices', lastPrices);
-  R.done = { total, tendered: sale.tendered, change: sale.change, pay: sale.pay };
+  R.done = { total, tendered: sale.tendered, change: sale.change, pay: sale.pay, receipt: withReceipt };
   R.cart = []; R.tendered = null; R.pay = 'cash';
   render();
 }
@@ -492,7 +495,7 @@ async function vHistory() {
   const sel = sales.find(s => s.id === HS.sel);
   const rows = list.map(s => '<tr class="' + (s.id === HS.sel ? 'sel ' : '') + (s.voided ? 'void' : '') + '" data-act="hs-sel" data-v="' + s.id + '"><td>' + hm(s.ts) + '</td><td>' + pad4(s.no) + '</td><td>'
     + esc(s.items.map(l => l.name + ' ×' + l.qty).join('、')) + '</td><td class="r">' + yen(s.total) + '</td><td>' + (s.voided ? '<span class="tag red">取消 ' + hm(s.voidTs) + '</span>' : (s.pay === 'cash' ? '現金' : 'キャッシュレス'))
-    + (s.ryoshu && s.ryoshu.length ? ' <span class="tag">領収書</span>' : '') + '</td></tr>').join('') || '<tr><td colspan="5" class="muted">記録がありません</td></tr>';
+    + (s.receipt === false ? ' <span class="tag">レシートなし</span>' : '') + (s.ryoshu && s.ryoshu.length ? ' <span class="tag">領収書</span>' : '') + '</td></tr>').join('') || '<tr><td colspan="5" class="muted">記録がありません</td></tr>';
   let detail = '<p class="muted">左の一覧から会計を選んでください</p>';
   if (sel) {
     const editable = dayRec && !dayRec.closed && !sel.voided;
@@ -692,7 +695,7 @@ const ACT = {
   pay: el => { R.pay = el.dataset.v; render(); },
   tender: el => { R.tendered = el.dataset.v === 'exact' ? cartTotal() : +el.dataset.v; render(); },
   'tender-kp': () => keypad({ title: '預り金', value: R.tendered || '', quick: [1000, 2000, 5000, 10000], onOk: v => { R.tendered = v; render(); } }),
-  checkout: () => checkout(),
+  checkout: (el) => checkout(el.dataset.v !== '0'),
   exchange: () => exchange(),
   // 現金管理
   'cm-mode': el => { CM.memo = ($('#cm-memo') || {}).value || ''; CM.mode = el.dataset.v; render(); },
