@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.2.4';
+const VERSION = '1.2.5';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -155,6 +155,7 @@ function stats(day, sales, cash) {
   st.opening = day.opening || 0;
   st.expected = st.opening + st.inSum - st.outSum + st.cashSales;
   st.counted = day.counted == null ? null : day.counted;
+  st.interims = day.interims || [];   // 中間集計で照合した記録 [{ts, expected, counted, diff}]
   st.diff = st.counted == null ? null : st.counted - st.expected;
   const hs = Object.keys(st.byHour).map(Number);
   st.hFrom = Math.min(9, ...hs); st.hTo = Math.max(19, ...hs);
@@ -465,24 +466,38 @@ async function vInterim() {
     + '<tr class="em"><td>いまあるはずの現金</td><td class="r">' + yen(st.expected) + '</td></tr></table>'
     + '<button class="amount-box sm" data-act="im-count"><small>実際に数えた現金（タップして入力）' + (IM.ts ? '　' + hm(IM.ts) + ' に入力' : '') + '</small>' + (IM.counted == null ? '—' : yen(IM.counted)) + '</button>'
     + '<div class="tot"><span>過不足</span><b class="' + (diff < 0 ? 'neg' : '') + '">' + (diff == null ? '—' : diffText(diff, true)) + '</b></div>'
-    + (diff ? '<button class="btn primary wide" data-act="im-adj">過不足を現金管理に記録する（' + ADJ + '）</button>'
-      + '<p class="muted small">記録すると「あるはずの現金」が数えた金額に合わせて直ります。ドロアは開きません。</p>' : '')
-    + '</section><section class="card"><h3>' + ADJ + 'の記録（今日） </h3>'
-    + (st.adjCount ? '<p>' + st.adjCount + '回　合計 <b>' + sYen(st.adjSum) + '</b></p><p class="muted small">現金管理の「今日の入金・出金」にも出ています。閉店集計の照合は、この記録のあとの分だけを見ます（同じ過不足を二重に数えません）。</p>'
-      : '<p class="muted">まだありません</p>')
+    + (diff != null ? '<button class="btn primary wide" data-act="im-adj">' + (diff ? '照合を記録し、過不足を現金管理に記録する' : '照合を記録する（' + hm(IM.ts) + '）') + '</button>'
+      + '<p class="muted small">' + (diff ? '過不足は現金管理に「' + ADJ + '」として残り、「あるはずの現金」が数えた金額に合わせて直ります。' : '') + '照合した時刻と金額が、下の記録と閉店集計に残ります。ドロアは開きません。</p>' : '')
+    + '</section><section class="card"><h3>今日の中間集計の記録</h3>' + interimTable(st)
+    + (st.adjCount ? '<p class="muted small">' + ADJ + ' 合計 ' + sYen(st.adjSum) + '（' + st.adjCount + '回）。現金管理の「今日の入金・出金」にも出ています。閉店集計の照合は、この記録のあとの分だけを見ます（同じ過不足を二重に数えません）。</p>' : '')
     + '</section></div></main>';
+}
+function interimTable(st) {
+  if (!st.interims.length) return '<p class="muted">まだありません</p>';
+  return '<table class="list"><tr><th>時刻</th><th class="r">あるはずの現金</th><th class="r">数えた現金</th><th class="r">過不足</th></tr>'
+    + st.interims.map(r => '<tr><td>' + hm(r.ts) + '</td><td class="r">' + yen(r.expected) + '</td><td class="r">' + yen(r.counted) + '</td><td class="r' + (r.diff < 0 ? ' neg' : '') + '">' + diffText(r.diff) + '</td></tr>').join('') + '</table>';
+}
+function interimLines(d, st) {
+  if (!st.interims.length) return;
+  d.line().text('■中間集計の記録（照合した時刻）');
+  st.interims.forEach(r => { d.lr(' ' + hm(r.ts) + ' 数えた現金', yen(r.counted)); d.lr('   過不足', diffText(r.diff)); });
 }
 async function interimAdj() {
   const { sales, cash } = await loadDay(DAY.day);
   const st = stats(DAY, sales, cash);
   if (IM.counted == null) return;
   const diff = IM.counted - st.expected;
-  if (!diff) { render(); return; }
-  const kind = diff > 0 ? 'in' : 'out';
-  const i = await ask('過不足を現金管理に記録しますか？', 'あるはずの現金 ' + yen(st.expected) + '\n数えた現金 ' + yen(IM.counted) + '\n' + diffText(diff) + ' を「' + ADJ + '」の' + (kind === 'in' ? '入金' : '出金') + 'として記録します。', [{ label: '記録する', cls: 'primary' }, { label: 'やめる', cls: 'ghost' }]);
-  if (i !== 0) return;
-  await DB.add('cash', { day: DAY.day, ts: Date.now(), kind, item: ADJ, memo: '中間集計 ' + hm(IM.ts || Date.now()) + ' ' + (diff > 0 ? '過剰' : '不足') + '（数えた現金 ' + yen(IM.counted) + '）', amount: Math.abs(diff) });
-  toast(ADJ + 'を記録しました（' + (kind === 'in' ? '入金' : '出金') + ' ' + yen(Math.abs(diff)) + '）', 'ok');
+  const ts = IM.ts || Date.now();
+  if (diff) {
+    const kind = diff > 0 ? 'in' : 'out';
+    const i = await ask('照合を記録しますか？', hm(ts) + ' の照合\nあるはずの現金 ' + yen(st.expected) + '\n数えた現金 ' + yen(IM.counted) + '\n' + diffText(diff) + ' を「' + ADJ + '」の' + (kind === 'in' ? '入金' : '出金') + 'として現金管理に記録します。', [{ label: '記録する', cls: 'primary' }, { label: 'やめる', cls: 'ghost' }]);
+    if (i !== 0) return;
+    await DB.add('cash', { day: DAY.day, ts: Date.now(), kind, item: ADJ, memo: '中間集計 ' + hm(ts) + ' ' + (diff > 0 ? '過剰' : '不足') + '（数えた現金 ' + yen(IM.counted) + '）', amount: Math.abs(diff) });
+  }
+  DAY.interims = (DAY.interims || []).concat([{ ts, expected: st.expected, counted: IM.counted, diff }]);
+  await DB.put('days', DAY);
+  toast(hm(ts) + ' の照合を記録しました' + (diff ? '（' + ADJ + ' ' + (diff > 0 ? '入金 ' : '出金 ') + yen(Math.abs(diff)) + '）' : '（過不足なし）'), 'ok');
+  IM.counted = null; IM.ts = null;
   render();
 }
 function salesSummaryDoc(day, st, title) {
@@ -507,6 +522,7 @@ function salesSummaryDoc(day, st, title) {
     d.lr('実際に数えた現金', IM.counted == null ? '未入力' : yen(IM.counted), { bold: true });
     if (IM.counted != null) d.lr('過不足', diffText(IM.counted - st.expected), { big: true, bold: true });
     if (st.adjCount) d.text('※入金・出金に' + ADJ + ' ' + sYen(st.adjSum) + 'を含む');
+    interimLines(d, st);
   }
   d.cut();
   return d;
@@ -527,6 +543,7 @@ function cashSummaryDoc(day, st, cash) {
   d.lr('実際に数えた現金', st.counted == null ? '未入力' : yen(st.counted), { bold: true });
   if (st.diff != null) d.lr('過不足', diffText(st.diff), { big: true, bold: true });
   if (st.adjCount) d.text('※入金・出金に中間集計の' + ADJ + ' ' + sYen(st.adjSum) + 'を含む');
+  interimLines(d, st);
   d.text('※プリカの売上は照合に入りません').cut();
   return d;
 }
@@ -548,6 +565,7 @@ async function vClosing() {
     + '<button class="amount-box sm" data-act="cl-in" data-v="counted"><small>実際に数えた現金（タップして入力）</small>' + (st.counted == null ? '—' : yen(st.counted)) + '</button>'
     + '<div class="tot"><span>過不足</span><b class="' + (st.diff < 0 ? 'neg' : '') + '">' + diffTxt + '</b></div>'
     + (st.adjCount ? '<p class="muted small">入金・出金に、中間集計で記録した' + ADJ + ' ' + sYen(st.adjSum) + '（' + st.adjCount + '回）を含みます。ここの過不足は、そのあとに出た分です。</p>' : '')
+    + (st.interims.length ? '<h3>今日の中間集計の記録</h3>' + interimTable(st) : '')
     + '</section></div>'
     + '<div class="row end"><button class="btn ghost" data-act="print-closing">レシートに印刷（確認用）</button>'
     + '<button class="btn primary big" data-act="close-day">閉店集計を確定する<small>「売上」と「入出金」のレシートが別々に出ます</small></button></div></main>';
@@ -687,6 +705,7 @@ async function exportDay(day) {
     ['開店時の釣銭', st.opening], ['入金（売上以外）', st.inSum], ['出金（売上以外）', st.outSum],
     ['あるはずの現金', st.expected], ['実際に数えた現金', st.counted == null ? '未入力' : st.counted], ['過不足', st.diff == null ? '' : st.diff],
     ['閉店集計', rec.closed ? '確定 ' + dtStr(rec.closeTs) : '未確定'], [],
+    ...(st.interims.length ? [[B('中間集計の照合'), B('あるはずの現金'), B('数えた現金'), B('過不足')], ...st.interims.map(r => [hm(r.ts), r.expected, r.counted, r.diff]), []] : []),
     [B('商品別'), B('数'), B('金額')], ...st.byProd.map(p => [p.name, p.qty, p.amt]), ['プリカ（販売機）', '', st.prepaid], [],
     [B('時間帯別'), B('金額')],
   ];
@@ -696,7 +715,7 @@ async function exportDay(day) {
   const cm = [[B('時刻'), B('種類'), B('項目'), B('明細'), B('金額')], [hm(rec.openTs), '開店', '開店時の釣銭', '', rec.opening]];
   cash.forEach(c => cm.push([hm(c.ts), { in: '入金', out: '出金', exchange: '両替' }[c.kind], c.item, c.memo, c.kind === 'exchange' ? '' : (c.kind === 'in' ? c.amount : -c.amount)]));
   const blob = Xlsx.build([
-    { name: '日計', rows: sum, widths: [26, 16, 16] },
+    { name: '日計', rows: sum, widths: [26, 16, 16, 12] },
     { name: '会計明細', rows: detail, widths: [8, 8, 20, 10, 6, 10, 14, 10] },
     { name: '入出金', rows: cm, widths: [8, 8, 18, 30, 12] },
   ]);
