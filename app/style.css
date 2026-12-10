@@ -152,3 +152,22 @@ table{border-collapse:collapse;width:100%}
 .pv-paper{background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12);margin:12px auto;padding:14px 12px;width:max-content;max-width:100%;font:13px/1.35 Menlo,"Hiragino Kaku Gothic ProN",monospace;white-space:pre;overflow:auto;max-height:60dvh}
 .pv-cut{border-top:1.5px dashed #999;color:#999;font-size:11px;text-align:center;margin:8px 0}
 .pv-img{display:block;max-width:100%}
+/* 会計欄を1画面に収める（商品の行がなるべく多く見えるよう、下の部品を詰める） */
+.cart{padding:12px 14px}
+.cart .cart-h{font-size:17px}.cart .cart-h .btn.sm{min-height:36px;padding:4px 10px}
+.cart .lines{margin:4px 0;min-height:52px}
+.cart .line{padding:5px 0}
+.cart .qty button{width:40px;height:40px;font-size:22px}
+.cart .tot{margin-top:2px}.cart .tot b{font-size:30px}
+.cart .seg{margin:6px 0}.cart .seg button{min-height:40px;padding:6px}
+.cart .tender .amount-box{flex-direction:row;align-items:baseline;justify-content:space-between;padding:6px 14px;margin:4px 0;font-size:22px}
+.cart .tender .amount-box small{align-self:auto}
+.cart .tender .row{margin:4px 0}.cart .tender .btn{min-height:42px;padding:4px}
+.cart .change-l{margin-top:2px}.cart .change-l b{font-size:26px}
+.pay-row{display:flex;gap:10px;align-items:stretch;margin-top:8px}
+.pay-row .rcpt-sw{width:auto;flex:none;margin:0;flex-direction:column;justify-content:center;gap:4px;padding:6px 12px;font-size:13px;min-height:0}
+.pay-row .rcpt-sw b{margin:0}
+.pay-row .btn.huge{flex:1;width:auto;margin:0;min-height:76px}
+.cart .tot .tax{display:block;font-weight:400;font-size:12px}
+.cart .line{padding:3px 0}.cart .ln b{font-size:16px;line-height:1.3}
+.cart .tender .amount-box{padding:4px 14px}

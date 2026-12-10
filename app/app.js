@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.2.7';
+const VERSION = '1.2.8';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -344,16 +344,16 @@ function vRegister() {
     const can = R.cart.length && (R.pay === 'card' || R.tendered == null || ch >= 0);
     right = '<div class="cart-h"><b>会計</b>' + (R.cart.length ? '<button class="btn ghost sm" data-act="clear">入力をやり直す</button>' : '') + '</div>'
       + '<div class="lines">' + lines + '</div>'
-      + '<div class="tot"><span>合計（税込）</span><b>' + yen(total) + '</b></div><div class="muted small r">10%対象 ' + yen(total) + '（うち消費税 ' + yen(taxOf(total)) + '）</div>'
+      + '<div class="tot"><span>合計（税込）<small class="muted tax">10%対象 ' + yen(total) + '（うち消費税 ' + yen(taxOf(total)) + '）</small></span><b>' + yen(total) + '</b></div>'
       + '<div class="seg"><button class="' + (R.pay === 'cash' ? 'on' : '') + '" data-act="pay" data-v="cash">現金</button><button class="' + (R.pay === 'card' ? 'on' : '') + '" data-act="pay" data-v="card">キャッシュレス</button></div>'
       + (R.pay === 'cash'
         ? '<div class="tender"><button class="amount-box sm" data-act="tender-kp"><small>預り金</small>' + (R.tendered == null ? 'ちょうど' : yen(R.tendered)) + '</button>'
           + '<div class="row wrap"><button class="btn ghost" data-act="tender" data-v="exact">ちょうど</button><button class="btn ghost" data-act="tender" data-v="1000">¥1,000</button><button class="btn ghost" data-act="tender" data-v="5000">¥5,000</button><button class="btn ghost" data-act="tender" data-v="10000">¥10,000</button></div>'
           + '<div class="tot change-l"><span>お釣り</span><b class="' + (ch != null && ch < 0 ? 'neg' : '') + '">' + (ch == null ? yen(0) : ch < 0 ? '不足 ' + yen(-ch) : yen(ch)) + '</b></div></div>'
         : '<p class="muted">stera端末に金額（' + yen(total) + '）を打って決済してから、「会計する」を押してください。</p>')
-      + '<button class="rcpt-sw' + (R.receipt ? ' on' : '') + '" data-act="receipt-sw" role="switch" aria-checked="' + (R.receipt ? 'true' : 'false') + '">'
+      + '<div class="pay-row"><button class="rcpt-sw' + (R.receipt ? ' on' : '') + '" data-act="receipt-sw" role="switch" aria-checked="' + (R.receipt ? 'true' : 'false') + '">'
       + '<span class="rcpt-l">レシート</span><span class="rcpt-t"><span class="rcpt-k"></span></span><b>' + (R.receipt ? 'ON（出す）' : 'OFF（出さない）') + '</b></button>'
-      + '<button class="btn primary huge" data-act="checkout"' + (can ? '' : ' disabled') + '>会計する<small>' + (R.receipt ? 'ドロアが開き、レシートが出ます' : 'ドロアだけ開きます（レシートなし）') + '</small></button>';
+      + '<button class="btn primary huge" data-act="checkout"' + (can ? '' : ' disabled') + '>会計する<small>' + (R.receipt ? 'ドロアが開き、レシートが出ます' : 'ドロアだけ開きます') + '</small></button></div>';
   }
   return '<header class="top"><div class="brand">' + SHOP.name + ' <b>レジ</b></div>'
     + '<div class="day">' + dateJa(DAY.day) + (DAY.day !== ymd() ? ' <span class="warn">前日の閉店集計がまだです</span>' : '') + '</div>'
