@@ -3,7 +3,7 @@
 'use strict';
 
 // ===== 基本の設定 =====
-const VERSION = '1.2.5';
+const VERSION = '1.2.6';
 const SHOP = { company: '株式会社六ツ川台ゴルフ練習場', name: '六ツ川台ゴルフガーデン' };
 const DEFAULT_PRODUCTS = [
   { id: 'entry', name: '入場料', price: 100 },
@@ -30,6 +30,18 @@ const OUT_ITEMS = ['宅急便', 'バイトさん飲み物', '経費精算', '現
 const PREPAID = 'プリカ現金';
 const ADJ = 'レジ内過不足';   // 中間集計で数えて合わなかった分（現金管理に入金／出金として残す）
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+
+// ===== モード（本番・デモ・練習） =====
+// デモと練習は、本番とはまったく別の保存場所（別のデータベース）を使うので、本番の売上・現金・集計には絶対に混ざらない。
+// アプリを閉じて開き直すと、かならず本番に戻る。
+const MODES = {
+  real: { name: '本番', db: 'regi', tag: '' },
+  demo: { name: 'デモモード', db: 'regi-demo', tag: 'デモ', note: 'プリンター・ドロアは動きません（印刷の中身は画面に出ます）。見本の売上が入っています。本番の記録には入りません。' },
+  practice: { name: '練習モード', db: 'regi-practice', tag: '練習', note: '空っぽの練習用の記録で、開店から閉店まで練習できます。本番の記録には入りません。' },
+};
+const MODE = (q => q === 'demo' || q === 'practice' ? q : 'real')(new URLSearchParams(location.search).get('mode'));
+const M = MODES[MODE];
+let practicePrint = false;   // 練習モードで本物のプリンター・ドロアを使うか（ふだんは使わない）
 
 // ===== 状態 =====
 let CFG = null;
@@ -109,7 +121,7 @@ function go(v) { if (v === 'interim' && view !== 'interim') { IM.counted = null;
 function render() {
   const a = $('#app');
   const f = { opening: vOpening, register: vRegister, cash: vCash, interim: vInterim, closing: vClosing, history: vHistory, settings: vSettings }[view];
-  Promise.resolve(f()).then(html => { a.innerHTML = html; bind(); }).catch(e => { a.innerHTML = '<div class="pad"><h2>エラー</h2><p>' + esc(e.message) + '</p></div>'; });
+  Promise.resolve(f()).then(html => { a.innerHTML = modeBar() + html; bind(); }).catch(e => { a.innerHTML = '<div class="pad"><h2>エラー</h2><p>' + esc(e.message) + '</p></div>'; });
 }
 function topbar(title, back) {
   return '<header class="top"><div class="brand">' + SHOP.name + ' <b>' + esc(title) + '</b></div>'
@@ -283,7 +295,7 @@ async function vOpening() {
     return topbar('開店準備') + '<main class="pad center-col"><h1>今日（' + dateJa(today) + '）は閉店集計が済んでいます</h1>'
       + '<p>まちがえて確定した場合は、閉店集計を取り消して、レジを続けられます。</p>'
       + '<div class="row"><button class="btn primary big" data-act="reopen">閉店集計を取り消してレジを再開する</button></div>'
-      + '<div class="row"><button class="btn ghost" data-act="go" data-v="history">履歴を見る</button><button class="btn ghost" data-act="go" data-v="settings">設定・Excel</button></div></main>';
+      + '<div class="row"><button class="btn ghost" data-act="go" data-v="history">履歴を見る</button><button class="btn ghost" data-act="go" data-v="settings">設定・Excel</button></div>' + modeCard() + '</main>';
   }
   const total = OP.tab === 'count' ? DENOMS.reduce((a, d) => a + d * (OP.counts[d] || 0), 0) : OP.total;
   let body;
@@ -304,7 +316,7 @@ async function vOpening() {
     + '<div class="usual"><b>毎日の釣銭（いつもの金額）</b><br>¥5,000 × 10枚　¥1,000 × 40枚<br>¥500 × 30枚　¥100 × 100枚</div>'
     + '<button class="btn ghost big" data-act="op-usual">いつもの ¥115,000</button>'
     + '<button class="btn primary huge" data-act="op-open">この金額で開店する<small>ドロアが開きます</small></button>'
-    + '<button class="btn ghost" data-act="go" data-v="settings">設定・Excel</button></section></main>';
+    + '<button class="btn ghost" data-act="go" data-v="settings">設定・Excel</button>' + modeCard() + '</section></main>';
 }
 function opTotal() { return OP.tab === 'count' ? DENOMS.reduce((a, d) => a + d * (OP.counts[d] || 0), 0) : OP.total; }
 
@@ -662,17 +674,23 @@ function vSettings() {
     + '<section class="card"><h2>Excelに保存</h2><p class="muted small">取消した会計は含みません。保存先は「ファイルに保存」を選んでください。</p>'
     + '<p class="lbl">1日分</p><div class="row"><input type="date" class="text" id="x-day" value="' + (DAY ? DAY.day : ymd()) + '"><button class="btn primary" data-act="x-day">この日を保存</button></div>'
     + '<p class="lbl">1か月分（日別一覧）</p><div class="row"><select class="text" id="x-month">' + months.map(m => '<option>' + m + '</option>').join('') + '</select><button class="btn primary" data-act="x-month">この月を保存</button></div>'
-    + '<h2>バックアップ</h2><p class="muted small">記録はこのiPadの中だけにあります。月に1回ほど、全部の記録をファイルに保存しておくと安心です。</p>'
-    + '<div class="row"><button class="btn ghost" data-act="backup">全部の記録を保存</button><label class="btn ghost">記録を戻す<input type="file" id="restore" accept=".json,application/json" hidden></label></div>'
-    + '<h2>試し打ちの記録を消す</h2><p class="muted small">本番の前に、練習で打った会計・入出金・開店の記録を全部消します（設定と商品は残ります）。</p>'
-    + '<button class="btn danger" data-act="wipe">記録を全部消す</button>'
+    + (MODE === 'real'
+      ? '<h2>バックアップ</h2><p class="muted small">記録はこのiPadの中だけにあります。月に1回ほど、全部の記録をファイルに保存しておくと安心です。</p>'
+        + '<div class="row"><button class="btn ghost" data-act="backup">全部の記録を保存</button><label class="btn ghost">記録を戻す<input type="file" id="restore" accept=".json,application/json" hidden></label></div>'
+        + '<h2>試し打ちの記録を消す</h2><p class="muted small">本番の前に、練習で打った会計・入出金・開店の記録を全部消します（設定と商品は残ります）。</p>'
+        + '<button class="btn danger" data-act="wipe">記録を全部消す</button>'
+      : '<h2>' + M.tag + 'の記録</h2><p class="muted small">バックアップと「記録を戻す」は本番モードだけで使えます。Excelのファイル名には「' + M.tag + '_」がつきます。</p>'
+        + (MODE === 'demo' ? '<button class="btn ghost" data-act="mode-reset">見本の状態に戻す</button>' : '<button class="btn ghost" data-act="mode-reset">練習の記録を全部消す</button>'))
+    + modeCard()
     + '<p class="muted small">アプリの版：' + VERSION + '</p></section>'
     + '<section class="card side wide2"><h2>お店・プリンター</h2>'
     + '<p class="lbl">プリンターのIPアドレス</p><div class="row"><input class="text grow" id="s-ip" inputmode="decimal" value="' + esc(CFG.printerIp) + '"><button class="btn ghost" data-act="test-print">テスト印刷</button></div>'
     + '<p class="lbl">インボイスの登録番号</p><input class="text" id="s-inv" value="' + esc(CFG.invoiceNo) + '">'
     + '<h3>商品（レジ画面のタイル）</h3><p class="muted small">金額を空にすると「金額を入力」の商品になります。名前を空にすると「空き」になります。1番目は入場料（大きいタイル）です。</p>'
     + '<table class="list prod">' + CFG.products.map((p, i) => '<tr><td>' + (i + 1) + '</td><td><input class="text" data-pn="' + i + '" value="' + esc(p.name) + '"></td><td><input class="text num" inputmode="numeric" data-pp="' + i + '" value="' + (p.price == null ? '' : p.price) + '" placeholder="入力"></td></tr>').join('') + '</table>'
-    + '<button class="btn primary big" data-act="save-cfg">設定を保存する</button></section></main>';
+    + (MODE === 'real' ? '<button class="btn primary big" data-act="save-cfg">設定を保存する</button>'
+      : '<p class="note">' + M.name + 'では、本番の設定・商品をそのまま使います。変えるときは本番に戻ってから変えてください（ここでは保存できません）。</p>')
+    + '</section></main>';
 }
 async function saveFile(blob, name) {
   const file = new File([blob], name, { type: blob.type });
@@ -696,7 +714,7 @@ async function exportDay(day) {
   const { rec, sales, cash, st } = b;
   const B = v => ({ v, b: true });
   const sum = [
-    [B('六ツ川台ゴルフガーデン 日計表'), '', dateJa(day)], [],
+    [B('六ツ川台ゴルフガーデン 日計表' + (M.tag ? '【' + M.tag + '・本番ではありません】' : '')), '', dateJa(day)], [],
     [B('項目'), B('金額・数')],
     ['来場者（入場料の数）', st.visitors], ['会計の件数', st.count], ['取消の件数（含まない）', st.voidCount],
     ['レジ売上', st.reg], ['　うち現金', st.cashSales], ['　うちキャッシュレス', st.cardSales],
@@ -719,7 +737,7 @@ async function exportDay(day) {
     { name: '会計明細', rows: detail, widths: [8, 8, 20, 10, 6, 10, 14, 10] },
     { name: '入出金', rows: cm, widths: [8, 8, 18, 30, 12] },
   ]);
-  await saveFile(blob, '売上_' + day + '.xlsx');
+  await saveFile(blob, (M.tag ? M.tag + '_' : '') + '売上_' + day + '.xlsx');
 }
 async function exportMonth(month) {
   const days = (await DB.all('days')).map(d => d.day).filter(d => d.startsWith(month)).sort();
@@ -727,7 +745,7 @@ async function exportMonth(month) {
   const names = CFG.products.filter(p => p.name).map(p => p.name);
   const B = v => ({ v, b: true });
   const head = ['日付', '曜日', '来場者', 'レジ売上', 'うち現金', 'うちキャッシュレス', 'プリカ現金', 'プリカキャッシュレス', '売上合計', '10%対象', '消費税等', '会計件数', '入金', '出金', '過不足', '閉店集計'].concat(names);
-  const rows = [[B('六ツ川台ゴルフガーデン 日別一覧 ' + month)], [], head.map(B)];
+  const rows = [[B('六ツ川台ゴルフガーデン 日別一覧 ' + month + (M.tag ? '【' + M.tag + '・本番ではありません】' : ''))], [], head.map(B)];
   const tot = new Array(head.length).fill(0);
   for (const day of days) {
     const { rec, st } = await dayBook(day);
@@ -739,13 +757,15 @@ async function exportMonth(month) {
   rows.push(tot.map((v, i) => i === 0 ? B('合計') : (i === 1 || i === 14 || i === 15) ? '' : B(v)));
   rows[rows.length - 1][10] = B(taxOf(tot[9]));
   const blob = Xlsx.build([{ name: '日別一覧', rows, widths: [12, 5, 8, 11, 11, 11, 11, 11, 12, 12, 10, 8, 10, 10, 8, 8].concat(names.map(() => 11)) }]);
-  await saveFile(blob, '売上_' + month + '.xlsx');
+  await saveFile(blob, (M.tag ? M.tag + '_' : '') + '売上_' + month + '.xlsx');
 }
 async function backup() {
+  if (MODE !== 'real') return;
   const data = { app: 'regi', version: VERSION, at: new Date().toISOString(), cfg: CFG, days: await DB.all('days'), sales: await DB.all('sales'), cash: await DB.all('cash'), lastPrices };
   await saveFile(new Blob([JSON.stringify(data)], { type: 'application/json' }), 'レジ記録_全部_' + ymd() + '.json');
 }
 async function restore(file) {
+  if (MODE !== 'real') return;
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { toast('ファイルを読めませんでした', 'warn'); return; }
   if (data.app !== 'regi') { toast('レジの記録ファイルではありません', 'warn'); return; }
@@ -756,6 +776,118 @@ async function restore(file) {
   lastPrices = data.lastPrices || {}; await DB.kvSet('lastPrices', lastPrices);
   toast('記録を戻しました', 'ok');
   await boot();
+}
+
+// ===== デモ・練習モードの部品 =====
+function modeBar() {
+  if (MODE === 'real') return '';
+  return '<div class="modebar"><b>' + M.name + '</b><span>本番の売上・現金・集計には入りません。'
+    + (MODE === 'demo' ? 'プリンター・ドロアは動きません。' : practicePrint ? '<em>プリンター・ドロアを使っています</em>' : 'プリンター・ドロアは動きません。') + '</span>'
+    + (MODE === 'practice' ? '<button class="btn sm ghost" data-act="mode-print">' + (practicePrint ? 'プリンターを使わない' : 'プリンターも使う') + '</button>' : '')
+    + '<button class="btn sm" data-act="mode-exit">本番に戻る</button></div>';
+}
+function modeCard() {
+  if (MODE !== 'real') return '<div class="modecard"><b>いまは' + M.name + 'です</b><p class="muted small">' + M.note + '</p><button class="btn" data-act="mode-exit">本番に戻る</button></div>';
+  return '<div class="modecard"><b>動作確認・練習</b><p class="muted small">本番とは別の記録で動きます。本番の売上・現金・集計には入りません。</p><div class="row">'
+    + '<button class="btn ghost grow" data-act="mode-enter" data-v="demo">デモモード<small>プリンター・ドロアなし・見本データ入り</small></button>'
+    + '<button class="btn ghost grow" data-act="mode-enter" data-v="practice">練習モード<small>空っぽの記録で開店から閉店まで</small></button></div></div>';
+}
+async function wipeMode() {
+  if (MODE === 'real') return;   // 本番の記録はここでは絶対に消さない
+  for (const st of ['days', 'sales', 'cash']) await DB.clear(st);
+  await DB.kvSet('lastPrices', {}); lastPrices = {};
+  R.cart = []; R.done = null; HS.day = null; HS.sel = null; DAY = null;
+  if (MODE === 'demo') await seedDemo();
+}
+// 印刷の中身を画面に見せる（プリンターに送るかわりに）
+function previewHtml(inner) {
+  const xml = new DOMParser().parseFromString('<root>' + inner + '</root>', 'application/xml');
+  let align = 'left', out = '', drawer = false;
+  const unesc = t => t.replace(/\\x([0-9a-f]{2})|\\\\/gi, (m, h) => h ? String.fromCharCode(parseInt(h, 16)) : '\\');
+  for (const n of xml.documentElement.children) {
+    const a = k => n.getAttribute(k);
+    if (n.tagName === 'alignment') align = a('position');
+    else if (n.tagName === 'text') {
+      const t = unesc(n.textContent).replace(/\n$/, '');
+      const st = 'text-align:' + align + (a('emphasis') === 'true' ? ';font-weight:800' : '') + (a('width') === '2' ? ';font-size:2em;line-height:1.15' : '') + (a('font') === 'font_b' ? ';font-size:.8em' : '');
+      out += '<div style="' + st + '">' + (esc(t) || '&nbsp;') + '</div>';
+    } else if (n.tagName === 'feed') out += '<div>&nbsp;</div>'.repeat(+a('line') || 1);
+    else if (n.tagName === 'cutpaper') out += '<div class="pv-cut">✂ ここで紙が切れます</div>';
+    else if (n.tagName === 'peripheral') drawer = true;
+    else if (n.tagName === 'bitimage') {
+      const W = +a('width'), H = +a('height'), bpr = Math.ceil(W / 8), bin = atob(n.textContent);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const c = cv.getContext('2d'), img = c.createImageData(W, H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const on = bin.charCodeAt(y * bpr + (x >> 3)) & (0x80 >> (x & 7)), i = (y * W + x) * 4;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = on ? 0 : 255; img.data[i + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+      let show = cv;
+      if (H > W * 1.5) {   // 横長の領収書は、紙を横にして読む向きで見せる
+        show = document.createElement('canvas'); show.width = H; show.height = W;
+        const s2 = show.getContext('2d'); s2.translate(0, W); s2.rotate(-Math.PI / 2); s2.drawImage(cv, 0, 0);
+      }
+      out += '<img class="pv-img" style="width:' + Math.min(show.width, 640) + 'px" src="' + show.toDataURL() + '">';
+    }
+  }
+  return { html: out, drawer, paper: !!out };
+}
+function fakeSend(ip, inner) {
+  if (MODE === 'practice' && practicePrint) {
+    // 練習で本物のプリンターを使うときは、紙の最初と、紙を切る前に「練習用」と印字する
+    const mark = new Printer.Doc().center('＊＊ 練習用 ＊＊', { big: true, bold: true }).center('本物のレシートではありません', { bold: true }).toString().replace('<initialization/>', '');
+    inner = inner.replace('<initialization/>', '<initialization/>' + mark).split('<cutpaper').join(mark + '<cutpaper');
+    return Printer.sendReal(ip, inner);
+  }
+  const pv = previewHtml(inner);
+  if (!pv.paper) { toast('（' + M.tag + '）ドロアが開いたことにしました', 'ok'); return { ok: true }; }
+  return new Promise(res => {
+    modal('<h2>印刷のかわりに画面に出しています（' + M.tag + '）</h2><p class="muted small">本物のプリンターでは、これが紙に印刷されます。' + (pv.drawer ? '<b>ドロアも開きます</b>（いまは開いていません）。' : '') + '</p>'
+      + '<div class="pv-paper">' + pv.html + '</div><div class="row end"><button class="btn primary" id="pv-ok">閉じる（印刷できたことにする）</button></div>');
+    $('#pv-ok').onclick = () => { closeModal(); res({ ok: true }); };
+  });
+}
+// デモの見本データ（デモを開くたびに作り直す）
+async function seedDemo() {
+  for (const st of ['days', 'sales', 'cash']) await DB.clear(st);
+  await DB.kvSet('lastPrices', {});
+  const SAMPLE = { goods: 2980, school_mid: 9000, lesson_sakamoto: 5500, lesson_ozaki: 5500, lesson_maeyama: 5500, club: 330, locker: 1100, cup: 2000 };
+  const prod = id => { const p = CFG.products.find(x => x.id === id && x.name); return p ? { pid: p.id, name: p.name, price: p.price != null ? p.price : (SAMPLE[id] || 1000) } : null; };
+  const BASKETS = [['entry', 1], ['entry', 2], ['entry', 1, 'club', 1], ['entry', 1], ['goods', 1], ['entry', 3], ['lesson_sakamoto', 1], ['entry', 1, 'goods', 1], ['entry', 2, 'club', 2], ['school_wd', 1], ['entry', 1], ['locker', 1], ['entry', 2], ['lesson_ozaki', 1], ['entry', 1], ['annual', 1], ['entry', 4], ['cup', 1]];
+  const PAYS = [1000, 'exact', 1000, 5000, 'card', 'exact', 10000, 'card', 1000, 'card', 'exact', 'exact', 5000, 'card', 1000, 'card', 'exact', 'exact'];
+  async function makeDay(day, t0, t1, n, closed) {
+    const rec = { day, openTs: t0, opening: 115000, openingDetail: Object.assign({}, USUAL), closed: false, seq: 0, prepaidCash: 0, prepaidCard: 0, counted: null };
+    let cashSales = 0;
+    for (let k = 0; k < n; k++) {
+      const b = BASKETS[k % BASKETS.length], items = [];
+      for (let j = 0; j < b.length; j += 2) { const p = prod(b[j]); if (p) items.push(Object.assign(p, { qty: b[j + 1] })); }
+      if (!items.length) continue;
+      const total = items.reduce((a, l) => a + l.price * l.qty, 0), pv = PAYS[k % PAYS.length];
+      const pay = pv === 'card' ? 'card' : 'cash';
+      const tendered = pay === 'cash' ? (pv === 'exact' || pv < total ? total : pv) : null;
+      const ts = t0 + 10 * 60000 + Math.round((t1 - t0 - 15 * 60000) * k / Math.max(1, n - 1));
+      const voided = k === 3;
+      rec.seq++;
+      await DB.add('sales', { day, no: rec.seq, ts, items, total, tax: taxOf(total), pay, tendered, change: pay === 'cash' ? tendered - total : null, voided, voidTs: voided ? ts + 120000 : undefined, receipt: k % 3 === 0 });
+      if (!voided && pay === 'cash') cashSales += total;
+    }
+    const mid = t0 + (t1 - t0) / 2;
+    await DB.add('cash', { day, ts: mid, kind: 'in', item: '釣銭の追加', memo: '1,000円札が足りなくなったため', amount: 10000 });
+    await DB.add('cash', { day, ts: mid + 30 * 60000, kind: 'out', item: '宅急便', memo: '見本', amount: 1210 });
+    await DB.add('cash', { day, ts: mid + 40 * 60000, kind: 'exchange', item: 'ドロアを開けた', memo: 'レシートなし・合計に入りません', amount: 0 });
+    if (closed) {
+      rec.prepaidCash = 32000; rec.prepaidCard = 8000;
+      rec.counted = 115000 + 10000 - 1210 + cashSales; rec.closed = true; rec.closeTs = t1;
+    }
+    await DB.put('days', rec);
+  }
+  const now = Date.now(), d0 = new Date(); d0.setHours(9, 0, 0, 0);
+  const y0 = new Date(d0); y0.setDate(y0.getDate() - 1);
+  await makeDay(ymd(y0), +y0, +y0 + 10 * 3600000, 24, true);
+  // ふだんは9:00開店。朝早いときは2時間前に開店したことにする（日付をまたがないように）
+  const t0 = Math.max(+d0 - 9 * 3600000 + 60000, Math.min(+d0, now - 2 * 3600000));
+  await makeDay(ymd(), t0, now - 5 * 60000, 14, false);
 }
 
 // ===== ボタンの動き =====
@@ -829,6 +961,7 @@ const ACT = {
   'hs-ryoshu': () => ryoshu(),
   // 設定
   'save-cfg': async () => {
+    if (MODE !== 'real') return;
     CFG.printerIp = $('#s-ip').value.trim();
     CFG.invoiceNo = $('#s-inv').value.trim();
     CFG.products = CFG.products.map((p, i) => {
@@ -848,7 +981,31 @@ const ACT = {
   'x-day': () => { const v = $('#x-day').value; if (v) exportDay(v); },
   'x-month': () => exportMonth($('#x-month').value),
   backup: () => backup(),
+  // モード
+  'mode-enter': async el => {
+    const k = el.dataset.v, m = MODES[k];
+    const i = await ask(m.name + 'にしますか？', m.note + '\n\n本番に戻るときは、上の「本番に戻る」を押すか、アプリを閉じて開き直してください。', [{ label: m.name + 'にする', cls: 'primary' }, { label: 'やめる', cls: 'ghost' }]);
+    if (i === 0) location.replace('./?mode=' + k);
+  },
+  'mode-exit': () => location.replace('./'),
+  'mode-print': async () => {
+    if (MODE !== 'practice') return;
+    if (!practicePrint) {
+      const i = await ask('プリンター・ドロアを使いますか？', '練習でも、本物のプリンターから紙が出て、ドロアが開きます。\nレシートには「練習用」と大きく印字されます。記録は練習用のままで、本番には入りません。', [{ label: '使う', cls: 'primary' }, { label: 'やめる', cls: 'ghost' }]);
+      if (i !== 0) return;
+    }
+    practicePrint = !practicePrint; render();
+  },
+  'mode-reset': async () => {
+    if (MODE === 'real') return;
+    const t = MODE === 'demo' ? ['見本の状態に戻しますか？', 'デモで打った会計などを消して、最初の見本の状態に戻します。'] : ['練習の記録を全部消しますか？', '練習で打った会計・入出金・開店／閉店の記録を消します。本番の記録は消えません。'];
+    if (await ask(t[0], t[1], [{ label: '消す', cls: 'danger' }, { label: 'やめる', cls: 'ghost' }]) !== 0) return;
+    await wipeMode();
+    toast(MODE === 'demo' ? '見本の状態に戻しました' : '練習の記録を消しました', 'ok');
+    await boot();
+  },
   wipe: async () => {
+    if (MODE !== 'real') return;
     if (await ask('記録を全部消しますか？', '会計・入出金・開店／閉店の記録が、すべて消えます。\n元に戻せません。', [{ label: '消す', cls: 'danger' }, { label: 'やめる', cls: 'ghost' }]) !== 0) return;
     if (await ask('本当に消しますか？', '本番の記録が入っている場合は、先に「全部の記録を保存」をしてください。', [{ label: '全部消す', cls: 'danger' }, { label: 'やめる', cls: 'ghost' }]) !== 0) return;
     for (const st of ['days', 'sales', 'cash']) await DB.clear(st);
@@ -882,9 +1039,21 @@ async function boot() {
 }
 (async () => {
   try {
-    await DB.open();
+    if (MODE === 'real') {
+      await DB.open('regi');
+      CFG = Object.assign({}, DEFAULT_CFG, await DB.kvGet('cfg', {}));
+    } else {
+      // 本番の設定・商品だけを読んで（書きこまない）、デモ・練習用の別の保存場所に切りかえる
+      await DB.open('regi');
+      CFG = Object.assign({}, DEFAULT_CFG, await DB.kvGet('cfg', {}));
+      DB.close();
+      await DB.open(M.db);
+      document.body.classList.add('mode-' + MODE);
+      document.title = '【' + M.tag + '】' + document.title;
+      Printer.setHook(fakeSend);
+      if (MODE === 'demo') await seedDemo();
+    }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    CFG = Object.assign({}, DEFAULT_CFG, await DB.kvGet('cfg', {}));
     lastPrices = await DB.kvGet('lastPrices', {});
     await boot();
   } catch (e) {
