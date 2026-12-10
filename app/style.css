@@ -130,10 +130,12 @@ table{border-collapse:collapse;width:100%}
 .toast.hidden{display:none}
 @media (max-width:900px){.two,.two-col,.kp{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.reg{grid-template-columns:1fr}}
 .nowrap3 td:nth-child(-n+3){white-space:nowrap}
-/* レシートを出す／出さない 2つの会計ボタン */
-.pay-btns{align-items:stretch;gap:10px;margin:12px 0 0}
-.pay-btns .btn.huge{margin-top:0;width:auto;flex:1}
-.pay-btns .btn.huge:first-child{flex:1.4}
-.btn.no-receipt{background:#fff;color:var(--g);border:2px solid var(--g)}
-.btn.no-receipt:disabled{opacity:.4}
-.btn.no-receipt small,.btn.primary small{font-size:12px;font-weight:600}
+/* レシート ON/OFF 切替 */
+.rcpt-sw{display:flex;align-items:center;gap:12px;width:100%;margin:12px 0 0;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--mut);font-size:17px;min-height:56px}
+.rcpt-sw .rcpt-l{font-weight:700;color:var(--ink)}
+.rcpt-sw b{margin-left:auto}
+.rcpt-t{position:relative;width:58px;height:32px;border-radius:16px;background:#c9cfcc;transition:background .15s;flex:none}
+.rcpt-k{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+.rcpt-sw.on{border-color:var(--g);background:var(--g2);color:var(--g)}
+.rcpt-sw.on .rcpt-t{background:var(--g)}
+.rcpt-sw.on .rcpt-k{left:29px}
